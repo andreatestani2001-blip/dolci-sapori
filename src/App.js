@@ -743,8 +743,10 @@ const STYLE = `
   .cl .cl-xpop-bg::before{content:"";position:absolute;inset:0;background:rgba(20,8,5,.62)}
   .cl .cl-xpop-bg .cl-snow{z-index:1}
   .cl .cl-xpop{position:relative;z-index:2;width:min(420px,100%);text-align:center;background:linear-gradient(180deg,rgba(43,24,16,.92),rgba(26,12,8,.96));border:2px solid #f4d35e;border-radius:28px;padding:26px 22px 20px;color:#fff;box-shadow:0 0 0 8px rgba(244,211,94,.14),0 40px 80px -30px rgba(0,0,0,.9);animation:clPopIn .4s cubic-bezier(.2,.8,.2,1)}
+  .cl .cl-xpop-img{width:min(230px,60%);display:block;margin:6px auto 0;filter:drop-shadow(0 14px 22px rgba(0,0,0,.6))}
+  .cl .cl-xpop-dl{background:#8b1a1a;color:#fff;border:1px solid #f4d35e;border-radius:12px;padding:9px 12px;font-size:14px;line-height:1.35;margin:-6px 0 14px}
   .cl .cl-xpop .cl-script{font-family:'Great Vibes',cursive;font-size:40px;color:#f4d35e;line-height:1}
-  .cl .cl-xpop h3{font-family:'Mountains of Christmas',cursive;font-size:30px;line-height:1.1;margin:8px 0 10px}
+  .cl .cl-xpop h3{font-family:'Mountains of Christmas',cursive;font-size:30px;line-height:1.1;margin:8px 0 8px}
   .cl .cl-xpop p{font-size:15px;line-height:1.5;color:rgba(255,255,255,.88);margin:0 0 18px}
   .cl .cl-xpop .cl-big.gold{background:#f4d35e;color:#2b1810;width:100%}
   .cl .cl-xpop .cl-ghost.light{margin-top:8px}
@@ -783,6 +785,10 @@ const STYLE = `
   .cl .cl-xsec.gf .cl-xcard{border-color:rgba(244,211,94,.6)}
   .cl .cl-xsec.gf .cl-xtag{background:#2e7d32;color:#fff}
   .cl .cl-xsec.special .cl-xgrid.one{max-width:460px}
+  .cl .cl-xcard.special{border-color:#f4d35e;box-shadow:0 0 0 4px rgba(244,211,94,.18),0 18px 40px -20px rgba(0,0,0,.9);background:linear-gradient(180deg,rgba(60,30,14,.85),rgba(26,12,8,.92))}
+  .cl .cl-xcard.special .cl-xname{color:#f4d35e;font-family:'Mountains of Christmas',cursive;font-size:26px;line-height:1.05}
+  .cl .cl-xcard.special .cl-xtag{background:#f4d35e;color:#2b1810}
+  .cl .cl-xdesc{font-size:13px;line-height:1.4;color:rgba(255,255,255,.85);margin:4px 0 8px;text-align:center}
   .cl .cl-xsec.special .cl-xsec-title{color:#f4d35e}
   .cl .cl-xmas-strip .cd.live i{width:7px;height:7px;border-radius:50%;background:#1e6b3f;box-shadow:0 0 0 2px rgba(30,107,63,.3)}
   @keyframes clPulse{50%{box-shadow:0 0 0 6px rgba(244,211,94,.25)}}
@@ -1764,8 +1770,9 @@ const XMAS_CATALOG = [
     { n:"Frutti di Bosco e Cioccolato Bianco", img:"frutti-di-bosco", price:25, boxIncl:true },
     { n:"Vegano al Cioccolato",     img:"vegano",          price:16.5, tag:"🌱 100% vegetale" },
   ]},
-  { id:"speciale", title:"Il Panettone Speciale", sub:"Limited Edition · in arrivo a metà novembre", items:[
-    { n:"Panettone Speciale",       mystery:true,          tag:"Limited Edition", note:"Una ricetta segreta, svelata a metà novembre. Resta sintonizzato!", big:true },
+  { id:"speciale", title:"Il Panettone Speciale", sub:"Edizione Limitata · è arrivato il Ciokococco", items:[
+    { n:"Panettone Ciokococco",     img:"ciokococco",      price:22,  tag:"✨ Edizione Limitata", big:true, special:true,
+      desc:"Interno con scaglie di cioccolato fondente · glassatura al cioccolato bianco con mandorle e cocco" },
   ]},
   { id:"pandoro", title:"Pandoro & formato mini", sub:"Anche in formato mini… ma mega buono!", items:[
     { n:"Pandoro",                  img:"pandoro",       price:16.5 },
@@ -1815,6 +1822,7 @@ function daysToChristmas() {
 
 // Articoli venduti a peso: qty = grammi
 const XMAS_KG_OPTS=[200,500,1000,2000];
+const XMAS_DEADLINE="6 dicembre";
 const fmtG = g => g>=1000 ? `${(g/1000).toLocaleString("it-IT",{maximumFractionDigits:2})} kg` : `${g} g`;
 const xItemQty = i => i.perKg ? fmtG(i.qty) : `${i.qty}×`;
 const xItemAmt = i => i.price==null ? null : i.perKg ? i.price*i.qty/1000 : i.price*i.qty;
@@ -3930,6 +3938,17 @@ function AdminXmas({ appState, update, search }) {
   const tot=all.reduce((s,o)=>s+(o.total||0),0);
   const nNew=all.filter(o=>o.status==="nuova"||!o.status).length;
   const xmasOpen=appState.xmasOpen!==false;
+  const avvisaTutti=()=>{
+    const text=`🎄 È arrivato il Panettone Speciale: Ciokococco, edizione limitata a € 22,00! Ricorda: tutte le prenotazioni di Natale entro il ${XMAS_DEADLINE}.`;
+    if(!window.confirm("Inviare l'avviso (notifica in app + push) a tutti i clienti?")) return;
+    const clients=appState.users.filter(u=>u.role==="client"&&u.approved);
+    const now=new Date().toISOString(); const newNotifs={...appState.notifications};
+    for(const c of clients){ const prev=newNotifs[c.id]||[]; if(prev.some(n=>n.text===text)) continue; newNotifs[c.id]=[{id:newId('n')+c.id,text,date:now,read:false},...prev].slice(0,50); }
+    update({notifications:newNotifs,sentNotifs:[{id:newId('r'),text,to:"Tutti",date:now},...(appState.sentNotifs||[])].slice(0,30)});
+    const fcm=appState.fcmTokens||{}; const tokens=appState.users.filter(u=>u.role!=="admin"&&u.approved).map(u=>fcm[u.id]).filter(Boolean);
+    if(tokens.length) sendPush("🎄 Dolci Sapori · Natale", text, tokens);
+    showToast(`✓ Avviso inviato a ${clients.length} clienti${tokens.length?` (push: ${tokens.length})`:""}`);
+  };
   const esporta=()=>{
     const righe=[`PRENOTAZIONI DI NATALE — ${new Date().toLocaleDateString("it-IT")}`,``,`PEZZI DA PREPARARE (non consegnate):`,
       ...aggList.map(([n,qn])=>`  ${qn} ${n}`),``,`PRENOTAZIONI (${all.length}):`,
@@ -3949,6 +3968,8 @@ function AdminXmas({ appState, update, search }) {
         <span>{xmasOpen?"🟢 Ordinazioni di Natale aperte":"🔒 Ordinazioni di Natale chiuse"}</span>
         <button className={`btn btn-sm ${xmasOpen?"btn-danger":"btn-success"}`} onClick={()=>{ if(!window.confirm(xmasOpen?"Chiudere le ordinazioni di Natale? I clienti non potranno più prenotare né modificare.":"Riaprire le ordinazioni di Natale?")) return; update({xmasOpen:!xmasOpen}); showToast(xmasOpen?"Ordinazioni chiuse":"Ordinazioni aperte"); }}>{xmasOpen?"Chiudi":"Riapri"}</button>
       </div>
+      <div className="muted" style={{fontSize:".82rem",marginBottom:8}}>Scadenza prenotazioni: <b>{XMAS_DEADLINE}</b>. All'apertura dell'app ogni cliente vede il pop-up del Ciokococco e riceve l'avviso in campanella.</div>
+      <button className="btn btn-gold btn-sm" onClick={avvisaTutti}>📣 Invia push a tutti (Ciokococco + scadenza)</button>
     </div>
     <div className="card">
       <div className="card-title" style={{justifyContent:"space-between"}}><span>🎁 Pezzi da preparare</span><button className="btn btn-gold btn-sm" onClick={esporta}>⬇ Esporta</button></div>
@@ -4555,8 +4576,16 @@ function ClientPanel({ user, appState, update, onLogout }) {
   const [cartOpen, setCartOpen] = useState(false);
   const [topPeriod, setTopPeriod] = useState('month');
   const [xPop, setXPop] = useState(false);
-  useEffect(()=>{ if(!xmasOpen) return; let seen=null; try{ seen=localStorage.getItem("xmasPopDay"); }catch(e){} if(seen!==today()) setXPop(true); },[xmasOpen]);
-  const closeXPop = (go) => { try{ localStorage.setItem("xmasPopDay", today()); }catch(e){} setXPop(false); if(go) setTab("natale"); };
+  useEffect(()=>{ if(!xmasOpen) return; let seen=null; try{ seen=localStorage.getItem("xmasPopDay2"); }catch(e){} if(seen!==today()) setXPop(true); },[xmasOpen]);
+  const closeXPop = (go) => { try{ localStorage.setItem("xmasPopDay2", today()); }catch(e){} setXPop(false); if(go) setTab("natale"); };
+  // Avviso in-app (campanella) una sola volta per cliente
+  useEffect(()=>{ if(!xmasOpen) return; let done=null; try{ done=localStorage.getItem("xmasNotifCioko"); }catch(e){}
+    if(done) return; const text=`🎄 È arrivato il Panettone Speciale: Ciokococco, edizione limitata a € 22,00! Ricorda: tutte le prenotazioni di Natale entro il ${XMAS_DEADLINE}.`;
+    if((appState.notifications?.[user.id]||[]).some(n=>n.text===text)) { try{ localStorage.setItem("xmasNotifCioko","1"); }catch(e){} return; }
+    update(prev=>{ const prevN=(prev.notifications||{})[user.id]||[]; if(prevN.some(n=>n.text===text)) return {}; return {notifications:{...(prev.notifications||{}),[user.id]:[{id:newId('n')+user.id,text,date:new Date().toISOString(),read:false},...prevN].slice(0,50)}}; })
+      .then(()=>{ try{ localStorage.setItem("xmasNotifCioko","1"); }catch(e){} }).catch(()=>{});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[xmasOpen]);
   useEffect(()=>{ if(!cartVisible) setCartOpen(false); },[cartVisible]);
 
   // Riga piatto (stesso setQty / itemNotes di sempre, solo markup nuovo)
@@ -4819,9 +4848,11 @@ function ClientPanel({ user, appState, update, onLogout }) {
           <div className="cl-xpop-bg" onClick={()=>closeXPop(false)}>
             <div className="cl-snow" aria-hidden="true">{Array.from({length:16}).map((_,i)=><i key={i}>{["❄","❅","❆"][i%3]}</i>)}</div>
             <div className="cl-xpop" onClick={e=>e.stopPropagation()} role="dialog" aria-label="Ordinazioni di Natale aperte">
-              <div className="cl-script">Buon Natale</div>
-              <h3>Le ordinazioni di Natale sono aperte!</h3>
-              <p>Panettoni, pandori, torroni e dolci della tradizione: prenota i tuoi direttamente dall'app, senza acconto.</p>
+              <div className="cl-script">Edizione Limitata</div>
+              <img className="cl-xpop-img" src={XMAS_IMG("ciokococco")} alt="Panettone Ciokococco"/>
+              <h3>È arrivato il Ciokococco!</h3>
+              <p>Il nostro Panettone Speciale: scaglie di cioccolato fondente dentro, glassa al cioccolato bianco con mandorle e cocco fuori. <b>€ 22,00</b></p>
+              <div className="cl-xpop-dl">⏰ Tutte le prenotazioni di Natale <b>entro il {XMAS_DEADLINE}</b></div>
               <button className="cl-big gold" onClick={()=>closeXPop(true)}>🎄 Scopri il catalogo</button>
               <button className="cl-ghost light" onClick={()=>closeXPop(false)}>Più tardi</button>
             </div>
@@ -4836,8 +4867,8 @@ function ClientPanel({ user, appState, update, onLogout }) {
                 <div className="cl-script">Buon Natale</div>
                 <h2 className="cl-xtitle">Panettoni &amp; Dolci 2026</h2>
                 <div className="cl-gold-rule"><span className="cl-ico"><svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M5 5l14 14M19 5 5 19"/></svg></span></div>
-                <p className="cl-xsub">Dove la festa inizia dal primo morso. Panettoni artigianali creati con le mani e pensati col cuore: {xmasOpen ? <><b>le ordinazioni sono aperte</b>: prenota il tuo direttamente dall'app.</> : <>le ordinazioni di quest'anno sono <b>chiuse</b>. Grazie a tutti!</>}</p>
-                {xmasOpen ? <div className="cl-xopen"><i/>Ordinazioni aperte · prenota dall'app</div> : <div className="cl-xopen closed"><i/>Ordinazioni chiuse</div>}
+                <p className="cl-xsub">Dove la festa inizia dal primo morso. Panettoni artigianali creati con le mani e pensati col cuore: {xmasOpen ? <><b>le ordinazioni sono aperte fino al {XMAS_DEADLINE}</b>: prenota il tuo direttamente dall'app.</> : <>le ordinazioni di quest'anno sono <b>chiuse</b>. Grazie a tutti!</>}</p>
+                {xmasOpen ? <div className="cl-xopen"><i/>Ordinazioni aperte · entro il {XMAS_DEADLINE}</div> : <div className="cl-xopen closed"><i/>Ordinazioni chiuse</div>}
               </div>
 
               {myX && !xEditing && (
@@ -4867,7 +4898,7 @@ function ClientPanel({ user, appState, update, onLogout }) {
                   </div>
                   <div className={`cl-xgrid ${(sec.id==="nativita"||sec.id==="speciale")?"one":""}`}>
                     {sec.items.map(it=>(
-                      <article key={it.n} className={`cl-xcard ${it.mystery?"mystery":""} ${it.big?"big":""}`}>
+                      <article key={it.n} className={`cl-xcard ${it.mystery?"mystery":""} ${it.big?"big":""} ${it.special?"special":""}`}>
                         {it.tag && <span className="cl-xtag">{it.tag}</span>}
                         <div className="cl-xph">
                           {it.mystery
@@ -4882,6 +4913,7 @@ function ClientPanel({ user, appState, update, onLogout }) {
                             : <img src={XMAS_IMG(it.img)} alt={it.n} loading="lazy"/>}
                         </div>
                         <div className="cl-xname">{it.short||it.n}{it.w && <small> · {it.w}</small>}</div>
+                        {it.desc && <div className="cl-xdesc">{it.desc}</div>}
                         {(()=>{ const base=`${sec.id}:${it.img||"mystery"}`; const canBook = xmasOpen && (!myX || xEditing);
                           if(it.mystery) return <div className="cl-xnote">{it.note}</div>;
                           if(it.onRequest) return <><div className="cl-xprice req">Prezzo su richiesta</div>{canBook && <div className="cl-xbtn"><span className="lab">Richiedi</span>{xCtl(base)}</div>}</>;
@@ -5129,7 +5161,7 @@ function ClientPanel({ user, appState, update, onLogout }) {
           {/* Striscia Natale (discreta, porta alla sezione) */}
           <button className="cl-xmas-strip" onClick={()=>setTab("natale")}>
             <span className="cl-ico">{ICON.tree}</span>
-            <span className="tx"><b>Natale a Dolci Sapori</b><small>Panettoni, pandori, torroni: scopri il catalogo</small>{xmasOpen ? <span className="cd live"><i/>Ordinazioni aperte</span> : <span className="cd off"><i/>Ordinazioni chiuse</span>}</span>
+            <span className="tx"><b>Natale a Dolci Sapori</b><small>Panettoni, pandori, torroni: scopri il catalogo</small>{xmasOpen ? <span className="cd live"><i/>Ordini entro il {XMAS_DEADLINE}</span> : <span className="cd off"><i/>Ordinazioni chiuse</span>}</span>
             <span className="cl-ico chev">{ICON.chev}</span>
           </button>
 
