@@ -1825,6 +1825,7 @@ const XMAS_KG_OPTS=[200,500,1000,2000];
 const XMAS_DEADLINE="6 dicembre";
 const fmtG = g => g>=1000 ? `${(g/1000).toLocaleString("it-IT",{maximumFractionDigits:2})} kg` : `${g} g`;
 const xItemQty = i => i.perKg ? fmtG(i.qty) : `${i.qty}×`;
+const xItemsOf = o => Array.isArray(o?.items) ? o.items : [];
 const xItemAmt = i => i.price==null ? null : i.perKg ? i.price*i.qty/1000 : i.price*i.qty;
 const buildXmasItems = () => { const m={}; XMAS_CATALOG.forEach(sec=>sec.items.forEach(it=>{
     const base=`${sec.id}:${it.img||"mystery"}`;
@@ -3930,10 +3931,13 @@ function AdminXmas({ appState, update, search }) {
     .filter(o=>!q||(o.userName||"").toLowerCase().includes(q)||(o.userId||"").toLowerCase().includes(q))
     .sort((a,b)=>(b.updatedAt||"").localeCompare(a.updatedAt||""));
   const setOrder=(uid,patch)=>update(prev=>{const cur=(prev.xmasOrders||{})[uid]; if(!cur) return {}; return {xmasOrders:{...(prev.xmasOrders||{}),[uid]:{...cur,...patch}}};});
+  const notifyClient=(uid,text)=>{ if(String(uid).startsWith("m:")) return; const now=new Date().toISOString();
+    update(prev=>{ const n={...(prev.notifications||{})}; n[uid]=[{id:newId('n')+uid,text,date:now,read:false},...(n[uid]||[])].slice(0,50); return {notifications:n}; });
+    const tok=(appState.fcmTokens||{})[uid]; if(tok) sendPush("🎄 Dolci Sapori · Natale", text, [tok]); };
   const removeOrder=uid=>{ if(!window.confirm("Eliminare questa prenotazione?")) return; update(prev=>{const o={...(prev.xmasOrders||{})}; delete o[uid]; return {xmasOrders:o};}); showToast("Prenotazione eliminata"); };
   // Riepilogo pezzi (solo non consegnate)
   const agg={};
-  all.filter(o=>o.status!=="consegnata").forEach(o=>o.items.forEach(i=>{const k=i.n+(i.box?" (con scatola)":""); agg[k]=agg[k]||{q:0,perKg:!!i.perKg}; agg[k].q+=i.qty;}));
+  all.filter(o=>o.status!=="consegnata").forEach(o=>xItemsOf(o).forEach(i=>{const k=i.n+(i.box?" (con scatola)":""); agg[k]=agg[k]||{q:0,perKg:!!i.perKg}; agg[k].q+=i.qty;}));
   const aggList=Object.entries(agg).map(([n,v])=>[n,v.perKg?fmtG(v.q):`${v.q}×`]).sort((a,b)=>a[0].localeCompare(b[0]));
   const tot=all.reduce((s,o)=>s+(o.total||0),0);
   const nNew=all.filter(o=>o.status==="nuova"||!o.status).length;
@@ -3952,7 +3956,7 @@ function AdminXmas({ appState, update, search }) {
   const esporta=()=>{
     const righe=[`PRENOTAZIONI DI NATALE — ${new Date().toLocaleDateString("it-IT")}`,``,`PEZZI DA PREPARARE (non consegnate):`,
       ...aggList.map(([n,qn])=>`  ${qn} ${n}`),``,`PRENOTAZIONI (${all.length}):`,
-      ...all.map(o=>[`  ${o.userName} — ${eur(o.total||0)} — ${o.status||"nuova"}${o.paid?" — pagata":""}`,...o.items.map(i=>`     ${xItemQty(i)} ${i.n}${i.box?" (con scatola)":""}${i.price==null?" (su richiesta)":""}`)].join("\n")),
+      ...all.map(o=>[`  ${o.userName} — ${eur(o.total||0)} — ${o.status||"nuova"}${o.paid?" — pagata":""}`,...xItemsOf(o).map(i=>`     ${xItemQty(i)} ${i.n}${i.box?" (con scatola)":""}${i.price==null?" (su richiesta)":""}`)].join("\n")),
       ``,`Totale prenotato: ${eur(tot)}`];
     const blob=new Blob([righe.join("\n")],{type:"text/plain"}); const url=URL.createObjectURL(blob);
     const a=document.createElement("a"); a.href=url; a.download=`prenotazioni-natale.txt`; a.click(); URL.revokeObjectURL(url);
@@ -3990,17 +3994,17 @@ function AdminXmas({ appState, update, search }) {
             </span>
           </div>
           <div className="ax-row">
-            <span style={{fontWeight:800,color:"var(--accent)"}}>{eur(o.total||0)}{o.items.some(i=>i.price==null)?<small style={{fontWeight:600}}> + su richiesta</small>:""}</span>
+            <span style={{fontWeight:800,color:"var(--accent)"}}>{eur(o.total||0)}{xItemsOf(o).some(i=>i.price==null)?<small style={{fontWeight:600}}> + su richiesta</small>:""}</span>
             <span className={`paid-badge ${o.paid?"pagato":"non-pagato"}`} onClick={()=>{setOrder(o.userId,{paid:!o.paid});showToast(o.paid?"Segnata non pagata":"✓ Segnata pagata");}}>{o.paid?"✓ Pagata":"✗ Non pagata"}</span>
           </div>
           <div className="ax-status">
             {["nuova","confermata","consegnata"].map(st=>(
-              <button key={st} className={`btn btn-sm ${(o.status||"nuova")===st?"btn-primary":"btn-ghost"}`} onClick={()=>{setOrder(o.userId,{status:st});showToast(`Stato: ${st}`);}}>
+              <button key={st} className={`btn btn-sm ${(o.status||"nuova")===st?"btn-primary":"btn-ghost"}`} onClick={()=>{ if((o.status||"nuova")===st) return; setOrder(o.userId,{status:st,updatedAt:new Date().toISOString()}); notifyClient(o.userId, st==="nuova"?"🎄 La tua prenotazione di Natale è stata riaperta: ora puoi modificarla dall'app.":st==="confermata"?"🎄 La tua prenotazione di Natale è stata confermata dal forno!":"🎄 La tua prenotazione di Natale è stata consegnata. Buone feste!"); showToast(`Stato: ${st}`);}}>
                 {st==="nuova"?"⏳ Nuova":st==="confermata"?"✓ Confermata":"📦 Consegnata"}
               </button>
             ))}
           </div>
-          {o.items.map(i=>(
+          {xItemsOf(o).map(i=>(
             <div key={i.id} className="menu-order-item" style={{justifyContent:"space-between"}}>
               <span style={{minWidth:0}}>{xItemQty(i)} {i.n}{i.box?" 🎁 con scatola":""}{i.w?` · ${i.w}`:""}</span>
               <span style={{fontWeight:700,whiteSpace:"nowrap",marginLeft:8}}>{i.price!=null?eur(xItemAmt(i)):"su richiesta"}</span>
@@ -4876,10 +4880,10 @@ function ClientPanel({ user, appState, update, onLogout }) {
                   <div className="cl-xorder mine">
                     <div className="cl-cdlab">La tua prenotazione</div>
                     <div className={`cl-xstatus s-${myX.status||"nuova"}`}>{myX.status==="consegnata"?"✓ Consegnata":myX.status==="confermata"?"✓ Confermata dal forno":"⏳ Inviata, in attesa di conferma"}{myX.paid?" · pagata":""}</div>
-                    {myX.items.map(i=>(
+                    {xItemsOf(myX).map(i=>(
                       <div key={i.id} className="cl-xline"><span>{xItemQty(i)} {i.n}{i.box?" (con scatola)":""}{i.w?` · ${i.w}`:""}</span><span>{i.price!=null?eur(xItemAmt(i)):"su richiesta"}</span></div>
                     ))}
-                    <div className="cl-xline tot"><span>Totale</span><span>{eur(myX.total||0)}{myX.items.some(i=>i.price==null)?" + su richiesta":""}</span></div>
+                    <div className="cl-xline tot"><span>Totale</span><span>{eur(myX.total||0)}{xItemsOf(myX).some(i=>i.price==null)?" + su richiesta":""}</span></div>
                     <p>{xCanEdit ? "Nessun acconto richiesto. Puoi modificarla finché non viene confermata." : myX.status==="confermata" ? "Prenotazione confermata: per modifiche scrivi al forno." : myX.status==="consegnata" ? "Grazie e buone feste! 🎄" : "Le ordinazioni sono chiuse."}</p>
                     {xCanEdit && (
                       <div className="cl-acts" style={{justifyContent:"center"}}>
